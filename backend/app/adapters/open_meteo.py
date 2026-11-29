@@ -1,10 +1,12 @@
 """Allowlisted httpx client for Open-Meteo Air Quality, Weather Forecast, and Geocoding APIs."""
 
+import asyncio
 from typing import Any
 
 import httpx
 
 from app.core.errors import AppError
+from app.core.logging import get_logger
 
 AIR_QUALITY_URL = "https://air-quality-api.open-meteo.com/v1/air-quality"
 WEATHER_FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
@@ -19,6 +21,11 @@ ALLOWED_HOSTS = frozenset(
 )
 
 OPEN_METEO_TIMEOUT = httpx.Timeout(10.0, connect=5.0)
+OPEN_METEO_HEADERS = {
+    "User-Agent": "AirWiseAI/1.0 (+https://github.com/9553943884pavan-alt/AirWise-AI)"
+}
+_TRANSIENT_5XX = frozenset({500, 502, 503, 504})
+_logger = get_logger("airwise.open_meteo")
 
 
 class OpenMeteoClient:
@@ -26,6 +33,15 @@ class OpenMeteoClient:
 
     def __init__(self, http_client: httpx.AsyncClient | None = None) -> None:
         self._external_client = http_client
+
+    async def _send_get(self, url: str, params: dict[str, Any]) -> httpx.Response:
+        if self._external_client is not None:
+            return await self._external_client.get(url, params=params, headers=OPEN_METEO_HEADERS)
+        async with httpx.AsyncClient(
+            timeout=OPEN_METEO_TIMEOUT,
+            follow_redirects=False,
+        ) as client:
+            return await client.get(url, params=params, headers=OPEN_METEO_HEADERS)
 
     async def _get_json(self, url: str, params: dict[str, Any]) -> dict[str, Any]:
         parsed = httpx.URL(url)
@@ -37,34 +53,79 @@ class OpenMeteoClient:
                 error_type="https://airwise.local/errors/ssrf-blocked",
             )
 
-        try:
-            if self._external_client is not None:
-                response = await self._external_client.get(url, params=params)
-            else:
-                async with httpx.AsyncClient(
-                    timeout=OPEN_METEO_TIMEOUT,
-                    follow_redirects=False,
-                ) as client:
-                    response = await client.get(url, params=params)
-            response.raise_for_status()
-            data = response.json()
-            if not isinstance(data, dict):
-                raise ValueError("Expected JSON object from Open-Meteo")
-            return data
-        except httpx.TimeoutException as exc:
-            raise AppError(
-                status_code=503,
-                title="Service Unavailable",
-                detail="Open-Meteo air quality service timed out. Please try again.",
-                error_type="https://airwise.local/errors/upstream-timeout",
-            ) from exc
-        except (httpx.HTTPStatusError, httpx.HTTPError, ValueError) as exc:
-            raise AppError(
-                status_code=502,
-                title="Bad Gateway",
-                detail="Upstream Open-Meteo service returned an unexpected response.",
-                error_type="https://airwise.local/errors/upstream-error",
-            ) from exc
+        for attempt in range(2):
+            try:
+                response = await self._send_get(url, params)
+                if response.status_code == 429:
+                    _logger.warning(
+                        "open_meteo_rate_limited host=%s status=429",
+                        parsed.host,
+                        extra={"event": "open_meteo_error", "status": 429},
+                    )
+                    raise AppError(
+                        status_code=503,
+                        title="Service Unavailable",
+                        detail="Upstream Open-Meteo rate limit reached from server IP.",
+                        error_type="https://airwise.local/errors/upstream-rate-limited",
+                    )
+                if response.status_code in _TRANSIENT_5XX and attempt == 0:
+                    await asyncio.sleep(0.3)
+                    continue
+                response.raise_for_status()
+                data = response.json()
+                if not isinstance(data, dict):
+                    raise ValueError("Expected JSON object from Open-Meteo")
+                return data
+            except AppError:
+                raise
+            except httpx.TimeoutException as exc:
+                _logger.warning(
+                    "open_meteo_timeout host=%s",
+                    parsed.host,
+                    extra={"event": "open_meteo_error", "status": 503},
+                )
+                raise AppError(
+                    status_code=503,
+                    title="Service Unavailable",
+                    detail="Open-Meteo air quality service timed out. Please try again.",
+                    error_type="https://airwise.local/errors/upstream-timeout",
+                ) from exc
+            except httpx.TransportError as exc:
+                if attempt == 0:
+                    await asyncio.sleep(0.3)
+                    continue
+                _logger.warning(
+                    "open_meteo_transport_error host=%s",
+                    parsed.host,
+                    extra={"event": "open_meteo_error", "status": 502},
+                )
+                raise AppError(
+                    status_code=502,
+                    title="Bad Gateway",
+                    detail="Upstream Open-Meteo service returned an unexpected response.",
+                    error_type="https://airwise.local/errors/upstream-error",
+                ) from exc
+            except (httpx.HTTPStatusError, ValueError) as exc:
+                status = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else 502
+                _logger.warning(
+                    "open_meteo_unexpected_response host=%s status=%s",
+                    parsed.host,
+                    status,
+                    extra={"event": "open_meteo_error", "status": status},
+                )
+                raise AppError(
+                    status_code=502,
+                    title="Bad Gateway",
+                    detail="Upstream Open-Meteo service returned an unexpected response.",
+                    error_type="https://airwise.local/errors/upstream-error",
+                ) from exc
+
+        raise AppError(
+            status_code=502,
+            title="Bad Gateway",
+            detail="Upstream Open-Meteo service returned an unexpected response.",
+            error_type="https://airwise.local/errors/upstream-error",
+        )
 
     async def fetch_air_quality(self, lat: float, lon: float) -> dict[str, Any]:
         """Fetch hourly CAMS air quality pollutants (past 24h + forecast)."""

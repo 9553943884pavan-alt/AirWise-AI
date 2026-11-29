@@ -50,6 +50,9 @@ class AssistantChatRequest(BaseModel):
     message: str = Field(min_length=2, max_length=500)
     lat: float = Field(ge=-90, le=90)
     lon: float = Field(ge=-180, le=180)
+    fallback_pm25: float | None = Field(default=None, ge=0, le=2000)
+    fallback_naqi: int | None = Field(default=None, ge=0, le=1000)
+    fallback_category: NAQICategory | None = None
 
     @field_validator("message")
     @classmethod
@@ -104,6 +107,9 @@ class ImpactEstimateRequest(BaseModel):
     scenarios: list[ImpactScenarioInput] = Field(min_length=1, max_length=6)
     lat: float = Field(ge=-90, le=90)
     lon: float = Field(ge=-180, le=180)
+    fallback_pm25: float | None = Field(default=None, ge=0, le=2000)
+    fallback_naqi: int | None = Field(default=None, ge=0, le=1000)
+    fallback_category: NAQICategory | None = None
 
     @field_validator("lat", "lon", mode="before")
     @classmethod

@@ -16,11 +16,13 @@ from app.schemas.air_quality import (
     GeocodeResult,
     LocationPoint,
     NAQIBlock,
+    NAQICategory,
     PollutantCode,
     PollutantReading,
     WeatherContext,
 )
 from app.services.naqi import (
+    METHOD_NOTE,
     POLLUTANT_METADATA,
     POLLUTANT_ORDER,
     co_ug_to_mg,
@@ -33,7 +35,7 @@ OPEN_METEO_ATTRIBUTION = "Open-Meteo / Copernicus CAMS (CC BY 4.0)"
 # In-process caches (no Redis required)
 _aq_cache: TTLCache[tuple[float, float], AirQualityResponse] = TTLCache[
     tuple[float, float], AirQualityResponse
-](maxsize=256, ttl=900)
+](maxsize=256, ttl=1800)
 _stale_aq_cache: LRUCache[tuple[float, float], AirQualityResponse] = LRUCache[
     tuple[float, float], AirQualityResponse
 ](maxsize=256)
@@ -43,6 +45,7 @@ _weather_cache: TTLCache[tuple[float, float], WeatherContext] = TTLCache[
 _geocode_cache: TTLCache[str, GeocodeResponse] = TTLCache[str, GeocodeResponse](
     maxsize=256, ttl=86400
 )
+_inflight_locks: dict[tuple[float, float], asyncio.Lock] = {}
 
 
 def clear_air_quality_caches() -> None:
@@ -51,6 +54,69 @@ def clear_air_quality_caches() -> None:
     _stale_aq_cache.clear()
     _weather_cache.clear()
     _geocode_cache.clear()
+    _inflight_locks.clear()
+
+
+def build_fallback_air_quality(
+    lat: float,
+    lon: float,
+    *,
+    pm25: float | None = None,
+    naqi_val: int | None = None,
+    category: NAQICategory | None = None,
+) -> AirQualityResponse:
+    """Build an honest fallback AirQualityResponse using client-supplied CAMS values or Unknown."""
+    now_ist = datetime.now(timezone(timedelta(hours=5, minutes=30)))
+    resolved_category: NAQICategory = category or "Insufficient Data"
+    resolved_display = (
+        (f"{naqi_val}+" if naqi_val is not None and naqi_val > 500 else str(naqi_val))
+        if naqi_val is not None
+        else "Insufficient Data"
+    )
+    pollutants: list[PollutantReading] = []
+    for code in POLLUTANT_ORDER:
+        name, unit, averaging, good_limit = POLLUTANT_METADATA[code]
+        pollutants.append(
+            PollutantReading(
+                code=code,
+                name=name,
+                value=round(pm25, 2) if code == "pm2_5" and pm25 is not None else None,
+                unit=unit,
+                averaging="24h" if averaging == "24h" else "8h",
+                cpcb_good_limit=good_limit,
+            )
+        )
+    return AirQualityResponse(
+        location=LocationPoint(lat=lat, lon=lon),
+        naqi=NAQIBlock(
+            value=naqi_val,
+            display_value=resolved_display,
+            category=resolved_category,
+            dominant_pollutant="pm2_5" if pm25 is not None else None,
+            sub_indices=[],
+            method_note=METHOD_NOTE,
+        ),
+        pollutants=pollutants,
+        us_aqi_reference=None,
+        weather=WeatherContext(
+            temperature_c=None,
+            relative_humidity_pct=None,
+            wind_speed_kmh=None,
+            dispersion_note=_dispersion_note(None, None),
+        ),
+        forecast_24h=[],
+        best_outdoor_window=None,
+        data_time=now_ist,
+        fetched_at=datetime.now(UTC),
+        source=AirQualitySource(
+            provider="Open-Meteo",
+            model="Copernicus CAMS Global",
+            resolution_km=45.0,
+            attribution=OPEN_METEO_ATTRIBUTION,
+        ),
+        is_modelled=True,
+        stale=True,
+    )
 
 
 def _parse_open_meteo_time(raw: str, utc_offset_seconds: int) -> datetime:
@@ -165,17 +231,22 @@ class AirQualityService:
         if cached is not None:
             return cached
 
-        try:
-            aq_raw, weather_ctx = await self._fetch_aq_and_weather(key[0], key[1])
-            response = self._build_response(key[0], key[1], aq_raw, weather_ctx)
-            _aq_cache[key] = response
-            _stale_aq_cache[key] = response
-            return response
-        except AppError:
-            stale = _stale_aq_cache.get(key)
-            if stale is not None:
-                return stale.model_copy(update={"stale": True})
-            raise
+        lock = _inflight_locks.setdefault(key, asyncio.Lock())
+        async with lock:
+            cached = _aq_cache.get(key)
+            if cached is not None:
+                return cached
+            try:
+                aq_raw, weather_ctx = await self._fetch_aq_and_weather(key[0], key[1])
+                response = self._build_response(key[0], key[1], aq_raw, weather_ctx)
+                _aq_cache[key] = response
+                _stale_aq_cache[key] = response
+                return response
+            except AppError:
+                stale = _stale_aq_cache.get(key)
+                if stale is not None:
+                    return stale.model_copy(update={"stale": True})
+                raise
 
     async def _fetch_aq_and_weather(
         self, lat: float, lon: float

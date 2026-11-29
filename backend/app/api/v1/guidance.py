@@ -5,10 +5,12 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Query, Request
 
 from app.api.v1 import AirQualityServiceDep, AssistantServiceDep
+from app.core.errors import AppError
 from app.core.rate_limit import limiter
 from app.core.security import CurrentUserDep, OptionalUserDep
 from app.db.repositories import AssistantUsageRepository, ProfileRepository
 from app.db.session import DbSessionDep
+from app.schemas.air_quality import NAQICategory
 from app.schemas.common import problem_response_doc
 from app.schemas.guidance import (
     AssistantChatRequest,
@@ -17,6 +19,7 @@ from app.schemas.guidance import (
     ImpactEstimateResponse,
     RecommendationsResponse,
 )
+from app.services.air_quality import build_fallback_air_quality
 from app.services.impact import compute_impact_estimate
 from app.services.recommendations import ProfileContext, build_recommendations
 
@@ -71,14 +74,23 @@ async def get_recommendations(
     user: OptionalUserDep,
     lat: Annotated[float, Query(ge=-90.0, le=90.0)],
     lon: Annotated[float, Query(ge=-180.0, le=180.0)],
+    naqi_category: Annotated[NAQICategory | None, Query()] = None,
+    dominant_pollutant: Annotated[str | None, Query(max_length=24)] = None,
 ) -> RecommendationsResponse:
     """Return personalized (if authenticated) or generic deterministic recommendations."""
-    aq = await aq_service.get_air_quality(lat=lat, lon=lon)
+    resolved_category: NAQICategory = naqi_category or "Insufficient Data"
+    resolved_dominant = dominant_pollutant
+    try:
+        aq = await aq_service.get_air_quality(lat=lat, lon=lon)
+        resolved_category = aq.naqi.category
+        resolved_dominant = aq.naqi.dominant_pollutant
+    except AppError:
+        pass
     user_id = str(user.sub) if user is not None else None
     profile_ctx, _, personalized = await _load_profile_context(session, user_id)
     return build_recommendations(
-        naqi_category=aq.naqi.category,
-        dominant_pollutant=aq.naqi.dominant_pollutant,
+        naqi_category=resolved_category,
+        dominant_pollutant=resolved_dominant,
         profile=profile_ctx,
         personalized=personalized,
     )
@@ -95,7 +107,16 @@ async def post_assistant_chat(
     assistant_service: AssistantServiceDep,
 ) -> AssistantChatResponse:
     """Ask the grounded GenAI air quality assistant (with deterministic fallback)."""
-    aq = await aq_service.get_air_quality(lat=body.lat, lon=body.lon)
+    try:
+        aq = await aq_service.get_air_quality(lat=body.lat, lon=body.lon)
+    except AppError:
+        aq = build_fallback_air_quality(
+            lat=body.lat,
+            lon=body.lon,
+            pm25=body.fallback_pm25,
+            naqi_val=body.fallback_naqi,
+            category=body.fallback_category,
+        )
     profile_ctx, city_label, _ = await _load_profile_context(session, str(user.sub))
     usage_repo = AssistantUsageRepository(session)
     return await assistant_service.ask(
@@ -119,7 +140,18 @@ async def post_impact_estimate(
     aq_service: AirQualityServiceDep,
 ) -> ImpactEstimateResponse:
     """Compare personal inhaled exposure separately from avoided commute emissions."""
-    aq = await aq_service.get_air_quality(lat=body.lat, lon=body.lon)
+    try:
+        aq = await aq_service.get_air_quality(lat=body.lat, lon=body.lon)
+    except AppError:
+        if body.fallback_pm25 is None:
+            raise
+        aq = build_fallback_air_quality(
+            lat=body.lat,
+            lon=body.lon,
+            pm25=body.fallback_pm25,
+            naqi_val=body.fallback_naqi,
+            category=body.fallback_category,
+        )
     pm25_reading = next((p.value for p in aq.pollutants if p.code == "pm2_5"), None)
     return compute_impact_estimate(
         scenarios=body.scenarios,

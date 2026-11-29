@@ -150,6 +150,9 @@ export interface AssistantChatRequest {
   message: string;
   lat: number;
   lon: number;
+  fallback_pm25?: number | null;
+  fallback_naqi?: number | null;
+  fallback_category?: NAQICategory | null;
 }
 
 export interface AssistantAction {
@@ -197,6 +200,9 @@ export interface ImpactEstimateRequest {
   scenarios: ImpactScenarioInput[];
   lat: number;
   lon: number;
+  fallback_pm25?: number | null;
+  fallback_naqi?: number | null;
+  fallback_category?: NAQICategory | null;
 }
 
 export interface ExposureEstimateItem {

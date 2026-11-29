@@ -1,3 +1,7 @@
+import {
+  fetchAirQualityDirect,
+  searchGeocodeDirect,
+} from './openMeteoFallback';
 import type {
   AirQualityResponse,
   AssistantChatRequest,
@@ -19,6 +23,26 @@ import type {
 } from './types';
 
 const API_BASE = '/api/v1';
+const lastAqCache = new Map<string, AirQualityResponse>();
+
+function isUpstreamRateOrGatewayError(err: unknown): boolean {
+  return (
+    err instanceof ProblemError &&
+    (err.status === 502 || err.status === 503 || err.status === 429)
+  );
+}
+
+function getCachedFallbackHints(lat: number, lon: number) {
+  const key = `${roundCoord2dp(lat)},${roundCoord2dp(lon)}`;
+  const cached = lastAqCache.get(key);
+  if (!cached) return {};
+  const pm25 = cached.pollutants.find((p) => p.code === 'pm2_5')?.value ?? null;
+  return {
+    fallback_pm25: pm25,
+    fallback_naqi: cached.naqi.value,
+    fallback_category: cached.naqi.category,
+  };
+}
 
 /**
  * Round geographic coordinates to 2 decimal places (~1.1 km precision)
@@ -138,28 +162,50 @@ export function fetchPublicConfig(signal?: AbortSignal): Promise<PublicConfig> {
   return apiRequest<PublicConfig>('/config', { signal });
 }
 
-export function searchGeocode(
+export async function searchGeocode(
   query: string,
   signal?: AbortSignal,
 ): Promise<GeocodeResponse> {
   const params = new URLSearchParams({ q: query.trim() });
-  return apiRequest<GeocodeResponse>(`/geocode?${params.toString()}`, {
-    signal,
-  });
+  try {
+    return await apiRequest<GeocodeResponse>(`/geocode?${params.toString()}`, {
+      signal,
+    });
+  } catch (err) {
+    if (isUpstreamRateOrGatewayError(err)) {
+      return await searchGeocodeDirect(query, signal);
+    }
+    throw err;
+  }
 }
 
-export function fetchAirQuality(
+export async function fetchAirQuality(
   lat: number,
   lon: number,
   signal?: AbortSignal,
 ): Promise<AirQualityResponse> {
+  const roundedLat = roundCoord2dp(lat);
+  const roundedLon = roundCoord2dp(lon);
+  const cacheKey = `${roundedLat},${roundedLon}`;
   const params = new URLSearchParams({
-    lat: String(roundCoord2dp(lat)),
-    lon: String(roundCoord2dp(lon)),
+    lat: String(roundedLat),
+    lon: String(roundedLon),
   });
-  return apiRequest<AirQualityResponse>(`/air-quality?${params.toString()}`, {
-    signal,
-  });
+  let data: AirQualityResponse;
+  try {
+    data = await apiRequest<AirQualityResponse>(
+      `/air-quality?${params.toString()}`,
+      { signal },
+    );
+  } catch (err) {
+    if (isUpstreamRateOrGatewayError(err)) {
+      data = await fetchAirQualityDirect(roundedLat, roundedLon, signal);
+    } else {
+      throw err;
+    }
+  }
+  lastAqCache.set(cacheKey, data);
+  return data;
 }
 
 export function fetchRecommendations(
@@ -168,10 +214,19 @@ export function fetchRecommendations(
   token?: string | null,
   signal?: AbortSignal,
 ): Promise<RecommendationsResponse> {
+  const roundedLat = roundCoord2dp(lat);
+  const roundedLon = roundCoord2dp(lon);
+  const cached = lastAqCache.get(`${roundedLat},${roundedLon}`);
   const params = new URLSearchParams({
-    lat: String(roundCoord2dp(lat)),
-    lon: String(roundCoord2dp(lon)),
+    lat: String(roundedLat),
+    lon: String(roundedLon),
   });
+  if (cached) {
+    params.set('naqi_category', cached.naqi.category);
+    if (cached.naqi.dominant_pollutant) {
+      params.set('dominant_pollutant', cached.naqi.dominant_pollutant);
+    }
+  }
   return apiRequest<RecommendationsResponse>(
     `/recommendations?${params.toString()}`,
     { token, signal },
@@ -182,9 +237,11 @@ export function postAssistantChat(
   payload: AssistantChatRequest,
   token?: string | null,
 ): Promise<AssistantChatResponse> {
+  const hints = getCachedFallbackHints(payload.lat, payload.lon);
   return apiRequest<AssistantChatResponse>('/assistant/chat', {
     method: 'POST',
     body: {
+      ...hints,
       ...payload,
       lat: roundCoord2dp(payload.lat),
       lon: roundCoord2dp(payload.lon),
@@ -197,9 +254,11 @@ export function postImpactEstimate(
   payload: ImpactEstimateRequest,
   token?: string | null,
 ): Promise<ImpactEstimateResponse> {
+  const hints = getCachedFallbackHints(payload.lat, payload.lon);
   return apiRequest<ImpactEstimateResponse>('/impact/estimate', {
     method: 'POST',
     body: {
+      ...hints,
       ...payload,
       lat: roundCoord2dp(payload.lat),
       lon: roundCoord2dp(payload.lon),

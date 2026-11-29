@@ -27,7 +27,15 @@ class SecurityAndObservabilityMiddleware:
 
     def _build_csp(self) -> str:
         supabase_url = self.settings.SUPABASE_URL.rstrip("/")
-        connect_src = f"'self' {supabase_url}" if supabase_url else "'self'"
+        connect_hosts = [
+            "'self'",
+            "https://air-quality-api.open-meteo.com",
+            "https://api.open-meteo.com",
+            "https://geocoding-api.open-meteo.com",
+        ]
+        if supabase_url:
+            connect_hosts.insert(1, supabase_url)
+        connect_src = " ".join(connect_hosts)
         return (
             "default-src 'self'; "
             "script-src 'self'; "

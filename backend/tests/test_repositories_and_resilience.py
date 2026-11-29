@@ -328,3 +328,28 @@ async def test_profile_rejects_bool_coords_and_405_lists_all_methods(
     assert options_resp.status_code == 405
     allow_methods = {m.strip() for m in options_resp.headers["allow"].split(",")}
     assert {"GET", "PUT"}.issubset(allow_methods)
+
+
+@pytest.mark.asyncio
+async def test_open_meteo_429_returns_503_and_recommendations_graceful_fallback(
+    async_client: AsyncClient,
+) -> None:
+    with respx.mock(assert_all_called=False) as mock_router:
+        mock_router.get(AIR_QUALITY_URL).mock(return_value=httpx.Response(429, text="rate limit"))
+        mock_router.get(WEATHER_FORECAST_URL).mock(
+            return_value=httpx.Response(200, json=build_open_meteo_weather_payload())
+        )
+        aq_resp = await async_client.get("/api/v1/air-quality?lat=17.39&lon=78.49")
+        assert aq_resp.status_code == 503
+        assert aq_resp.headers["content-type"].startswith("application/problem+json")
+
+        rec_hinted = await async_client.get(
+            "/api/v1/recommendations?lat=17.39&lon=78.49&naqi_category=Poor&dominant_pollutant=pm2_5"
+        )
+        assert rec_hinted.status_code == 200
+        assert rec_hinted.json()["basis"]["naqi_category"] == "Poor"
+        assert len(rec_hinted.json()["routine"]) >= 1
+
+        rec_default = await async_client.get("/api/v1/recommendations?lat=17.39&lon=78.49")
+        assert rec_default.status_code == 200
+        assert rec_default.json()["basis"]["naqi_category"] == "Insufficient Data"
