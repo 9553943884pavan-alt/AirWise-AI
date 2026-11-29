@@ -34,4 +34,4 @@ Indian families navigating severe winter smog and urban air pollution need actio
 - Regional CAMS grid (~45 km) smooths street-level pollution peaks; nearest ground-station overlay (OpenAQ/CPCB) is deferred to P2.
 - Render Free Web Service sleeps after ~15 minutes of inactivity (~30–60s cold-start wakeup).
 - Dev-only `vitest > tinypool` retains upstream audit advisories (`pnpm audit --prod` has `0` vulnerabilities).
-- Demo video script is prepared (`submission/DEMO_VIDEO_SCRIPT.md`); video recording/unlisted upload and final hackathon portal submission remain manual user actions.
+- Unlisted YouTube / public Google Drive demo video upload and final hackathon portal submission remain manual user actions (never committed to Git).

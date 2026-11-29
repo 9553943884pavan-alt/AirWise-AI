@@ -105,7 +105,6 @@ pnpm build
 - **Modelled AQ Precision:** Open-Meteo Copernicus CAMS Global (~0.4° / ~45 km) provides city/regional atmospheric model estimates rather than hyperlocal street-level ground monitor readings.
 - **Free-Tier Hosting Cold Starts:** Render's Free Web Service spins down after ~15 minutes of complete inactivity (~30–60s cold-start wakeup on the first request), and Supabase Free Tier pauses after 7 days of total inactivity.
 - **Dev-Only Dependency Advisory:** `pnpm audit --prod` reports **0** vulnerabilities; running `pnpm audit` including `devDependencies` flags upstream advisories inside dev-only `vitest > tinypool` (not included in production builds).
-- **External Demo Video:** Video walkthrough script is ready in [submission/DEMO_VIDEO_SCRIPT.md](submission/DEMO_VIDEO_SCRIPT.md) for external unlisted YouTube/Google Drive upload.
 
 ---
 
