@@ -12,4 +12,5 @@ frontend/dist
 frontend/playwright-report
 frontend/test-results
 docs
+submission
 *.log

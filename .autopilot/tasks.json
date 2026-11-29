@@ -352,7 +352,7 @@
         "Dockerfile"
       ],
       "verification": "Local docker run on port 7860 passes smoke tests; live HF Space URL responds 200 on /api/v1/health and SPA routes",
-      "status": "in_progress"
+      "status": "done"
     },
     {
       "id": "T21",
@@ -368,7 +368,7 @@
         "docs/DEMO_SCRIPT.md"
       ],
       "verification": "git count-objects -vH and GitHub repo size verified well under 10 MB",
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T22",
@@ -381,7 +381,7 @@
       "owner_model": "pro",
       "deliverables": [],
       "verification": "All CI jobs green, Lighthouse Accessibility >= 95, live deployed app & unlisted video verified",
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T23",

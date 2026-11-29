@@ -2,6 +2,11 @@
 
 **AirWise AI** (Hackathon Challenge 06) is a GenAI-powered environmental intelligence web application built to help Indian households and communities navigate severe winter smog and urban air pollution.
 
+- **Live Web Application:** [https://airwise-ai-5eco.onrender.com](https://airwise-ai-5eco.onrender.com)
+- **Public GitHub Repository:** [https://github.com/9553943884pavan-alt/AirWise-AI](https://github.com/9553943884pavan-alt/AirWise-AI)
+- **Backend API Base:** `https://airwise-ai-5eco.onrender.com/api/v1`
+- **Interactive OpenAPI Docs:** [https://airwise-ai-5eco.onrender.com/docs](https://airwise-ai-5eco.onrender.com/docs)
+
 It combines **Copernicus CAMS Global** air quality and weather forecasts (via Open-Meteo), server-computed **CPCB National Air Quality Index (NAQI, 2014)** breakpoints, deterministic household protection rules, a **Free-Tier Gemini** grounded assistant, and an explainable **Personal Exposure vs. Environmental Emissions** impact comparator.
 
 ---
@@ -83,6 +88,24 @@ pnpm typecheck
 pnpm test
 pnpm build
 ```
+
+---
+
+## Verified Quality, Security & Live Deployment Metrics
+
+- **Backend (`uv run pytest --cov=app --cov-fail-under=90`):** **78 passed**, **91.97% coverage** (`ruff`, `mypy --strict`, `pyright`, `deptry`, `bandit` 3,436 LOC, `semgrep` 151 rules, `pip-audit`, `gitleaks`: `0` issues).
+- **Contract Fuzzing (`schemathesis --checks all`):** **315/315** generated property checks passed (`0` failures across Coverage and Fuzzing).
+- **Frontend (`vitest run` + `vite build`):** **7/7 tests passed** (`0` `vitest-axe` violations); code-split initial JS chunk `337.84 kB` (`101.83 kB` gzip) with `0` Rollup chunk warnings.
+- **Live Render Production (`https://airwise-ai-5eco.onrender.com`):** **19/19** E2E checks passed (HSTS/CSP headers, live Delhi CAMS NAQI, Supabase ES256 auth & Postgres CRUD, cross-user `404` isolation, live Gemini Free Tier response, `DELETE /api/v1/me` `204`); **Lighthouse Desktop & Mobile Accessibility 100, Best Practices 100, SEO 100 (47/47 audits passed, 0 failed)**; **LCP 576 ms**, **CLS 0.01**.
+
+---
+
+## Known Limitations
+
+- **Modelled AQ Precision:** Open-Meteo Copernicus CAMS Global (~0.4° / ~45 km) provides city/regional atmospheric model estimates rather than hyperlocal street-level ground monitor readings.
+- **Free-Tier Hosting Cold Starts:** Render's Free Web Service spins down after ~15 minutes of complete inactivity (~30–60s cold-start wakeup on the first request), and Supabase Free Tier pauses after 7 days of total inactivity.
+- **Dev-Only Dependency Advisory:** `pnpm audit --prod` reports **0** vulnerabilities; running `pnpm audit` including `devDependencies` flags upstream advisories inside dev-only `vitest > tinypool` (not included in production builds).
+- **External Demo Video:** Video walkthrough script is ready in [submission/DEMO_VIDEO_SCRIPT.md](submission/DEMO_VIDEO_SCRIPT.md) for external unlisted YouTube/Google Drive upload.
 
 ---
 

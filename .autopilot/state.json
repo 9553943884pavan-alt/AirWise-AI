@@ -1,8 +1,8 @@
 {
   "project": "AirWise AI",
   "challenge": "Hackathon Challenge 06 — Urban Air Quality Assistant",
-  "current_phase": "2-audited-ready-for-phase-3",
-  "updated_at": "2026-11-29T19:22:00+05:30",
+  "current_phase": "3-complete-ready-for-submission",
+  "updated_at": "2026-11-29T19:58:00+05:30",
   "decisions": [
     "ADR-001: Single multi-stage Docker monolith (Python 3.12 FastAPI + React 19 TypeScript Vite SPA)",
     "ADR-002: Open-Meteo CAMS Global AQ + Forecast + Geocoding with server-side CPCB NAQI (2014) computation and explicit modelled labelling",
@@ -38,15 +38,21 @@
   },
   "verification_summary": {
     "backend": "ruff check/format (42 files) PASS; mypy --strict (32 files) PASS; pyright 0 errors; deptry 0 issues; bandit (3436 LOC) 0 issues; pip-audit 0 vulns; semgrep (151 rules) 0 findings; vulture 0 real dead code; pytest 78/78 passed, 91.97% coverage",
-    "frontend": "eslint PASS; tsc --noEmit PASS; vitest 4 files / 7/7 tests passed (vitest-axe 0 violations); vite build PASS; pnpm audit --prod 0 vulns (devDependency vitest>tinypool has advisory)",
-    "live_e2e": "17/17 live checks passed against local http://127.0.0.1:7860 (Open-Meteo CAMS NAQI 324, Supabase ES256 JWT, Supabase Postgres CRUD + cascade delete, live Gemini Free Tier source='gemini') + Schemathesis --checks all 315/315 cases passed (0 failures)",
-    "playwright_browser": "Verified live desktop (1280x800) & mobile (390x844) navigation across / and /impact: Total console messages 0 (Errors: 0, Warnings: 0)",
-    "gitleaks": "0 leaks in git history, backend/, frontend/src/, docs/",
-    "repo_source_size_mb": 1.8,
+    "frontend": "eslint PASS; tsc --noEmit PASS; vitest 4 files / 7/7 tests passed (vitest-axe 0 violations); vite build PASS (split entry 337.84 kB / 101.83 kB gzip, 0 >500kB warnings); pnpm audit --prod 0 vulns",
+    "container_trivy": "docker build airwise-ai:local PASS (129.4 MB / 123.4 MiB); Trivy HIGH/CRITICAL: 0 CRITICAL, 0 HIGH/CRITICAL in python-pkg/rustbinary, 0 secrets, 54 HIGH in Debian 13.8 base OS",
+    "live_production": "Render Free Docker service (srv-dc639617lnhs73dsbeag, Singapore) at https://airwise-ai-5eco.onrender.com: 19/19 live E2E checks PASS (HSTS/CSP, live Delhi NAQI 324, ES256 auth, Postgres CRUD, cross-user 404, live Gemini, DELETE /me 204); Schemathesis 315/315 PASS",
+    "lighthouse_cwv_playwright": "Render live Desktop & Mobile Lighthouse Accessibility 100, Best Practices 100, SEO 100 (47/47 audits passed); Chrome trace LCP 576 ms, CLS 0.01; Playwright 0 console errors/warnings & 0 mobile overflow",
+    "github_public_repo": "https://github.com/9553943884pavan-alt/AirWise-AI (public, MIT License, 0 Gitleaks leaks, < 10 MB)",
     "audit_rating": {
       "initial": "8.1/10",
       "final": "10/10 (MVP scope)"
     }
+  },
+  "deployment": {
+    "provider": "Render Free Web Service (Docker, Singapore)",
+    "service_id": "srv-dc639617lnhs73dsbeag",
+    "url": "https://airwise-ai-5eco.onrender.com",
+    "github_repo": "https://github.com/9553943884pavan-alt/AirWise-AI"
   },
   "supabase_project": {
     "name": "airwise-ai",
