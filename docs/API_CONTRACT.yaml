@@ -1,0 +1,1079 @@
+openapi: 3.1.0
+info:
+  title: AirWise AI API
+  version: 1.0.0
+  description: >
+    REST API for AirWise AI — Urban Air Quality Assistant (Challenge 06).
+    Provides CPCB NAQI computation over Open-Meteo/CAMS modelled data,
+    deterministic household routines, grounded GenAI guidance, explainable
+    exposure vs emissions impact estimates, and user checklist/saved management.
+  license:
+    name: MIT
+    identifier: MIT
+servers:
+  - url: /api/v1
+    description: Relative API v1 base path (same-origin monolith container)
+
+security:
+  - {}
+  - bearerAuth: []
+
+tags:
+  - name: System
+    description: Health and public runtime configuration
+  - name: AirQuality
+    description: Geocoding, modelled CPCB NAQI, and weather context
+  - name: Guidance
+    description: Deterministic rules engine, grounded GenAI assistant, and impact estimates
+  - name: Account
+    description: User profile, daily checklist, saved recommendations, and account deletion
+
+paths:
+  /health:
+    get:
+      tags: [System]
+      summary: Service health check
+      operationId: getHealth
+      security:
+        - {}
+      responses:
+        "200":
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, version, timestamp]
+                properties:
+                  status:
+                    type: string
+                    enum: [ok, degraded]
+                  version:
+                    type: string
+                  timestamp:
+                    type: string
+                    format: date-time
+        "429":
+          $ref: "#/components/responses/Problem429"
+
+  /config:
+    get:
+      tags: [System]
+      summary: Public runtime configuration for frontend auth bootstrap
+      operationId: getPublicConfig
+      security:
+        - {}
+      responses:
+        "200":
+          description: Public non-secret runtime configuration
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [supabase_url, supabase_publishable_key, environment]
+                properties:
+                  supabase_url:
+                    type: string
+                    format: uri
+                  supabase_publishable_key:
+                    type: string
+                  environment:
+                    type: string
+                    enum: [development, production]
+        "429":
+          $ref: "#/components/responses/Problem429"
+
+  /geocode:
+    get:
+      tags: [AirQuality]
+      summary: Search Indian or global cities to obtain rounded coordinates
+      operationId: searchGeocode
+      security:
+        - {}
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 80
+      responses:
+        "200":
+          description: Matching locations with coordinates rounded to 2 decimal places
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [results, attribution]
+                properties:
+                  results:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/GeocodeResult"
+                  attribution:
+                    type: string
+        "422":
+          $ref: "#/components/responses/Problem422"
+        "429":
+          $ref: "#/components/responses/Problem429"
+        "502":
+          $ref: "#/components/responses/Problem502"
+
+  /air-quality:
+    get:
+      tags: [AirQuality]
+      summary: Fetch modelled air quality, weather, 24h forecast, and server-computed CPCB NAQI
+      operationId: getAirQuality
+      security:
+        - {}
+      parameters:
+        - $ref: "#/components/parameters/LatParam"
+        - $ref: "#/components/parameters/LonParam"
+      responses:
+        "200":
+          description: Current CPCB NAQI estimate and pollutant breakdown
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AirQualityResponse"
+        "422":
+          $ref: "#/components/responses/Problem422"
+        "429":
+          $ref: "#/components/responses/Problem429"
+        "502":
+          $ref: "#/components/responses/Problem502"
+        "503":
+          $ref: "#/components/responses/Problem503"
+
+  /recommendations:
+    get:
+      tags: [Guidance]
+      summary: Get personalized daily routine, indoor, transport, and health recommendations
+      description: Optional Bearer token uses authenticated user profile; unauthenticated requests use safe generic defaults.
+      operationId: getRecommendations
+      security:
+        - {}
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/LatParam"
+        - $ref: "#/components/parameters/LonParam"
+      responses:
+        "200":
+          description: Deterministic recommendations grouped by domain
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecommendationsResponse"
+        "401":
+          $ref: "#/components/responses/Problem401"
+        "422":
+          $ref: "#/components/responses/Problem422"
+        "429":
+          $ref: "#/components/responses/Problem429"
+        "502":
+          $ref: "#/components/responses/Problem502"
+
+  /assistant/chat:
+    post:
+      tags: [Guidance]
+      summary: Ask the grounded GenAI air quality assistant
+      operationId: postAssistantChat
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssistantChatRequest"
+      responses:
+        "200":
+          description: Grounded structured assistant response or deterministic fallback
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssistantChatResponse"
+        "401":
+          $ref: "#/components/responses/Problem401"
+        "403":
+          $ref: "#/components/responses/Problem403"
+        "422":
+          $ref: "#/components/responses/Problem422"
+        "429":
+          $ref: "#/components/responses/Problem429"
+        "503":
+          $ref: "#/components/responses/Problem503"
+
+  /impact/estimate:
+    post:
+      tags: [Guidance]
+      summary: Estimate personal inhaled exposure vs avoided commute emissions
+      operationId: postImpactEstimate
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImpactEstimateRequest"
+      responses:
+        "200":
+          description: Separated exposure and emissions estimates with explicit assumptions
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImpactEstimateResponse"
+        "401":
+          $ref: "#/components/responses/Problem401"
+        "422":
+          $ref: "#/components/responses/Problem422"
+        "429":
+          $ref: "#/components/responses/Problem429"
+
+  /me/profile:
+    get:
+      tags: [Account]
+      summary: Get authenticated user's household and lifestyle profile
+      operationId: getMyProfile
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: User profile (or default template if not yet saved)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProfileResponse"
+        "401":
+          $ref: "#/components/responses/Problem401"
+    put:
+      tags: [Account]
+      summary: Create or update authenticated user's profile
+      operationId: upsertMyProfile
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProfileUpsertRequest"
+      responses:
+        "200":
+          description: Updated profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProfileResponse"
+        "401":
+          $ref: "#/components/responses/Problem401"
+        "422":
+          $ref: "#/components/responses/Problem422"
+
+  /me:
+    delete:
+      tags: [Account]
+      summary: Permanently delete authenticated user account and all associated data
+      operationId: deleteMyAccount
+      security:
+        - bearerAuth: []
+      responses:
+        "204":
+          description: Account and cascaded records deleted
+        "401":
+          $ref: "#/components/responses/Problem401"
+        "502":
+          $ref: "#/components/responses/Problem502"
+
+  /me/checklist:
+    get:
+      tags: [Account]
+      summary: List checklist items for a date (defaults to today IST)
+      operationId: listChecklist
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: for_date
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: Checklist items
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, for_date]
+                properties:
+                  for_date:
+                    type: string
+                    format: date
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ChecklistItem"
+        "401":
+          $ref: "#/components/responses/Problem401"
+    post:
+      tags: [Account]
+      summary: Add an action to the user's daily checklist
+      operationId: createChecklistItem
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChecklistCreateRequest"
+      responses:
+        "201":
+          description: Checklist item created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChecklistItem"
+        "401":
+          $ref: "#/components/responses/Problem401"
+        "422":
+          $ref: "#/components/responses/Problem422"
+
+  /me/checklist/{id}:
+    patch:
+      tags: [Account]
+      summary: Toggle completion status of a checklist item
+      operationId: updateChecklistItem
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ItemIdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [completed]
+              properties:
+                completed:
+                  type: boolean
+      responses:
+        "200":
+          description: Updated checklist item
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChecklistItem"
+        "401":
+          $ref: "#/components/responses/Problem401"
+        "404":
+          $ref: "#/components/responses/Problem404"
+    delete:
+      tags: [Account]
+      summary: Remove a checklist item
+      operationId: deleteChecklistItem
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ItemIdParam"
+      responses:
+        "204":
+          description: Deleted
+        "401":
+          $ref: "#/components/responses/Problem401"
+        "404":
+          $ref: "#/components/responses/Problem404"
+
+  /me/saved:
+    get:
+      tags: [Account]
+      summary: List saved recommendations
+      operationId: listSavedRecommendations
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Saved recommendations
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/SavedRecommendation"
+        "401":
+          $ref: "#/components/responses/Problem401"
+    post:
+      tags: [Account]
+      summary: Save or update note on a recommendation
+      operationId: saveRecommendation
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [recommendation_id]
+              properties:
+                recommendation_id:
+                  type: string
+                  minLength: 1
+                  maxLength: 64
+                note:
+                  type: [string, "null"]
+                  maxLength: 280
+      responses:
+        "201":
+          description: Saved recommendation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SavedRecommendation"
+        "401":
+          $ref: "#/components/responses/Problem401"
+        "422":
+          $ref: "#/components/responses/Problem422"
+
+  /me/saved/{id}:
+    delete:
+      tags: [Account]
+      summary: Remove a saved recommendation
+      operationId: deleteSavedRecommendation
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ItemIdParam"
+      responses:
+        "204":
+          description: Deleted
+        "401":
+          $ref: "#/components/responses/Problem401"
+        "404":
+          $ref: "#/components/responses/Problem404"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Supabase Auth JWT access token verified locally via JWKS (ES256/RS256)
+
+  parameters:
+    LatParam:
+      name: lat
+      in: query
+      required: true
+      schema:
+        type: number
+        minimum: -90
+        maximum: 90
+    LonParam:
+      name: lon
+      in: query
+      required: true
+      schema:
+        type: number
+        minimum: -180
+        maximum: 180
+    ItemIdParam:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+  responses:
+    Problem401:
+      description: Unauthorized — missing, expired, or invalid JWT
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Problem403:
+      description: Forbidden
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Problem404:
+      description: Resource not found or not owned by authenticated user
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Problem422:
+      description: Validation error
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Problem429:
+      description: Rate limit or daily AI quota exceeded
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Problem502:
+      description: Upstream provider error
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Problem503:
+      description: Service temporarily unavailable
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+
+  schemas:
+    Problem:
+      type: object
+      required: [type, title, status, detail, instance]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+
+    GeocodeResult:
+      type: object
+      required: [name, admin1, country, lat, lon]
+      properties:
+        name:
+          type: string
+        admin1:
+          type: [string, "null"]
+        country:
+          type: string
+        lat:
+          type: number
+        lon:
+          type: number
+
+    NAQICategory:
+      type: string
+      enum:
+        - Good
+        - Satisfactory
+        - Moderately Polluted
+        - Poor
+        - Very Poor
+        - Severe
+        - Insufficient Data
+
+    PollutantSubIndex:
+      type: object
+      required: [code, sub_index, concentration, unit, averaging]
+      properties:
+        code:
+          type: string
+          enum: [pm2_5, pm10, no2, o3, co, so2]
+        sub_index:
+          type: [integer, "null"]
+        concentration:
+          type: [number, "null"]
+        unit:
+          type: string
+        averaging:
+          type: string
+          enum: [24h, 8h]
+
+    PollutantReading:
+      type: object
+      required: [code, name, value, unit, averaging, cpcb_good_limit]
+      properties:
+        code:
+          type: string
+          enum: [pm2_5, pm10, no2, o3, co, so2]
+        name:
+          type: string
+        value:
+          type: [number, "null"]
+        unit:
+          type: string
+        averaging:
+          type: string
+          enum: [24h, 8h]
+        cpcb_good_limit:
+          type: number
+
+    AirQualityResponse:
+      type: object
+      required:
+        - location
+        - naqi
+        - pollutants
+        - weather
+        - forecast_24h
+        - data_time
+        - fetched_at
+        - source
+        - is_modelled
+        - stale
+      properties:
+        location:
+          type: object
+          required: [lat, lon]
+          properties:
+            lat:
+              type: number
+            lon:
+              type: number
+        naqi:
+          type: object
+          required: [value, display_value, category, dominant_pollutant, sub_indices, method_note]
+          properties:
+            value:
+              type: [integer, "null"]
+            display_value:
+              type: string
+            category:
+              $ref: "#/components/schemas/NAQICategory"
+            dominant_pollutant:
+              type: [string, "null"]
+            sub_indices:
+              type: array
+              items:
+                $ref: "#/components/schemas/PollutantSubIndex"
+            method_note:
+              type: string
+        pollutants:
+          type: array
+          items:
+            $ref: "#/components/schemas/PollutantReading"
+        us_aqi_reference:
+          type: [integer, "null"]
+        weather:
+          type: object
+          required: [temperature_c, relative_humidity_pct, wind_speed_kmh, dispersion_note]
+          properties:
+            temperature_c:
+              type: [number, "null"]
+            relative_humidity_pct:
+              type: [number, "null"]
+            wind_speed_kmh:
+              type: [number, "null"]
+            dispersion_note:
+              type: string
+        forecast_24h:
+          type: array
+          items:
+            type: object
+            required: [time, pm2_5, naqi_estimate]
+            properties:
+              time:
+                type: string
+                format: date-time
+              pm2_5:
+                type: [number, "null"]
+              naqi_estimate:
+                type: [integer, "null"]
+        best_outdoor_window:
+          type: [string, "null"]
+        data_time:
+          type: string
+          format: date-time
+        fetched_at:
+          type: string
+          format: date-time
+        source:
+          type: object
+          required: [provider, model, resolution_km, attribution]
+          properties:
+            provider:
+              type: string
+            model:
+              type: string
+            resolution_km:
+              type: number
+            attribution:
+              type: string
+        is_modelled:
+          type: boolean
+          const: true
+        stale:
+          type: boolean
+
+    RecommendationItem:
+      type: object
+      required:
+        - id
+        - category
+        - title
+        - body
+        - exposure_effect
+        - emission_effect
+        - evidence_level
+        - source_ids
+      properties:
+        id:
+          type: string
+        category:
+          type: string
+          enum: [routine, indoor, transport, health, sustainable]
+        title:
+          type: string
+        body:
+          type: string
+        time_block:
+          type: [string, "null"]
+          enum: [morning, midday, evening, commute, anytime, null]
+        exposure_effect:
+          type: string
+        emission_effect:
+          type: string
+        evidence_level:
+          type: string
+          enum: [established, observational, practical_guidance]
+        source_ids:
+          type: array
+          items:
+            type: string
+
+    RecommendationsResponse:
+      type: object
+      required: [routine, indoor, transport, health, generated_at, basis]
+      properties:
+        routine:
+          type: array
+          items:
+            $ref: "#/components/schemas/RecommendationItem"
+        indoor:
+          type: array
+          items:
+            $ref: "#/components/schemas/RecommendationItem"
+        transport:
+          type: array
+          items:
+            $ref: "#/components/schemas/RecommendationItem"
+        health:
+          type: array
+          items:
+            $ref: "#/components/schemas/RecommendationItem"
+        generated_at:
+          type: string
+          format: date-time
+        basis:
+          type: object
+          required: [naqi_category, personalized]
+          properties:
+            naqi_category:
+              $ref: "#/components/schemas/NAQICategory"
+            personalized:
+              type: boolean
+
+    AssistantChatRequest:
+      type: object
+      required: [message, lat, lon]
+      properties:
+        message:
+          type: string
+          minLength: 2
+          maxLength: 500
+        lat:
+          type: number
+          minimum: -90
+          maximum: 90
+        lon:
+          type: number
+          minimum: -180
+          maximum: 180
+
+    AssistantChatResponse:
+      type: object
+      required: [summary, actions, caveats, out_of_scope, source, data_time, disclaimer]
+      properties:
+        summary:
+          type: string
+        actions:
+          type: array
+          items:
+            type: object
+            required: [recommendation, why_now]
+            properties:
+              recommendation:
+                $ref: "#/components/schemas/RecommendationItem"
+              why_now:
+                type: string
+        caveats:
+          type: array
+          items:
+            type: string
+        out_of_scope:
+          type: boolean
+        source:
+          type: string
+          enum: [gemini, rules_fallback]
+        data_time:
+          type: string
+          format: date-time
+        disclaimer:
+          type: string
+
+    ImpactScenarioInput:
+      type: object
+      required: [activity, minutes, setting]
+      properties:
+        activity:
+          type: string
+          enum: [rest, light_walk, brisk_exercise, commute]
+        minutes:
+          type: integer
+          minimum: 1
+          maximum: 720
+        setting:
+          type: string
+          enum: [outdoor, indoor_standard, indoor_purifier, mask_n95]
+        mode:
+          type: [string, "null"]
+          enum: [walk, cycle, bus, metro, auto_rickshaw, two_wheeler, car, null]
+        km:
+          type: [number, "null"]
+          minimum: 0
+          maximum: 500
+
+    ImpactEstimateRequest:
+      type: object
+      required: [scenarios, lat, lon]
+      properties:
+        scenarios:
+          type: array
+          minItems: 1
+          maxItems: 6
+          items:
+            $ref: "#/components/schemas/ImpactScenarioInput"
+        lat:
+          type: number
+          minimum: -90
+          maximum: 90
+        lon:
+          type: number
+          minimum: -180
+          maximum: 180
+
+    ImpactEstimateResponse:
+      type: object
+      required: [exposure, emissions, labels, data_time]
+      properties:
+        exposure:
+          type: array
+          items:
+            type: object
+            required: [scenario_label, dose_ug_estimate, range_ug, assumptions, source_ids]
+            properties:
+              scenario_label:
+                type: string
+              dose_ug_estimate:
+                type: number
+              range_ug:
+                type: object
+                required: [low, high]
+                properties:
+                  low:
+                    type: number
+                  high:
+                    type: number
+              assumptions:
+                type: array
+                items:
+                  type: string
+              source_ids:
+                type: array
+                items:
+                  type: string
+        emissions:
+          type: array
+          items:
+            type: object
+            required: [mode, km, co2_kg_estimate, pm_nox_note, factor_source]
+            properties:
+              mode:
+                type: string
+              km:
+                type: number
+              co2_kg_estimate:
+                type: number
+              pm_nox_note:
+                type: string
+              factor_source:
+                type: string
+        labels:
+          type: object
+          required: [estimate_badge, separation_note]
+          properties:
+            estimate_badge:
+              type: string
+            separation_note:
+              type: string
+        data_time:
+          type: string
+          format: date-time
+
+    CommuteMode:
+      type: string
+      enum: [walk, cycle, bus, metro, auto_rickshaw, two_wheeler, car, wfh]
+
+    ActivityLevel:
+      type: string
+      enum: [low, moderate, high]
+
+    CookingFuel:
+      type: string
+      enum: [lpg, png, electric, biomass, other]
+
+    SensitiveGroup:
+      type: string
+      enum: [asthma, copd, heart, pregnancy, none]
+
+    ProfileUpsertRequest:
+      type: object
+      required:
+        - household_size
+        - has_children
+        - has_elderly
+        - sensitive_groups
+        - health_data_consent
+        - commute_mode
+        - commute_minutes
+        - outdoor_activity
+        - has_air_purifier
+        - cooking_fuel
+        - smoking_indoors
+      properties:
+        display_name:
+          type: [string, "null"]
+          maxLength: 60
+        city_label:
+          type: [string, "null"]
+          maxLength: 80
+        home_lat:
+          type: [number, "null"]
+          minimum: -90
+          maximum: 90
+        home_lon:
+          type: [number, "null"]
+          minimum: -180
+          maximum: 180
+        household_size:
+          type: integer
+          minimum: 1
+          maximum: 20
+        has_children:
+          type: boolean
+        has_elderly:
+          type: boolean
+        sensitive_groups:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/SensitiveGroup"
+        health_data_consent:
+          type: boolean
+        commute_mode:
+          $ref: "#/components/schemas/CommuteMode"
+        commute_minutes:
+          type: integer
+          minimum: 0
+          maximum: 360
+        outdoor_activity:
+          $ref: "#/components/schemas/ActivityLevel"
+        has_air_purifier:
+          type: boolean
+        cooking_fuel:
+          $ref: "#/components/schemas/CookingFuel"
+        smoking_indoors:
+          type: boolean
+
+    ProfileResponse:
+      allOf:
+        - $ref: "#/components/schemas/ProfileUpsertRequest"
+        - type: object
+          required: [id, created_at, updated_at]
+          properties:
+            id:
+              type: string
+              format: uuid
+            created_at:
+              type: string
+              format: date-time
+            updated_at:
+              type: string
+              format: date-time
+
+    ChecklistCreateRequest:
+      type: object
+      required: [recommendation_id, title, category]
+      properties:
+        recommendation_id:
+          type: string
+          minLength: 1
+          maxLength: 64
+        title:
+          type: string
+          minLength: 1
+          maxLength: 140
+        category:
+          type: string
+          enum: [routine, indoor, transport, health, sustainable]
+        for_date:
+          type: string
+          format: date
+
+    ChecklistItem:
+      type: object
+      required: [id, recommendation_id, title, category, for_date, completed_at, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        recommendation_id:
+          type: string
+        title:
+          type: string
+        category:
+          type: string
+          enum: [routine, indoor, transport, health, sustainable]
+        for_date:
+          type: string
+          format: date
+        completed_at:
+          type: [string, "null"]
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+
+    SavedRecommendation:
+      type: object
+      required: [id, recommendation_id, note, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        recommendation_id:
+          type: string
+        note:
+          type: [string, "null"]
+        created_at:
+          type: string
+          format: date-time

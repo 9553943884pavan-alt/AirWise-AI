@@ -1,0 +1,351 @@
+{
+  "project": "AirWise AI",
+  "phase": 2,
+  "tasks": [
+    {
+      "id": "T01",
+      "title": "Tooling setup, monorepo scaffold, and CI skeleton",
+      "phase": 2,
+      "priority": "P0",
+      "depends_on": [],
+      "owner_model": "flash_lite",
+      "deliverables": [
+        ".env.example",
+        "backend/pyproject.toml",
+        "frontend/package.json",
+        ".github/workflows/ci.yml"
+      ],
+      "verification": "uv --version, pnpm --version, CI workflow YAML valid",
+      "status": "pending"
+    },
+    {
+      "id": "T02",
+      "title": "Backend FastAPI skeleton, config, RFC 9457 errors, security headers, health & config endpoints",
+      "phase": 2,
+      "priority": "P0",
+      "depends_on": ["T01"],
+      "owner_model": "flash",
+      "deliverables": [
+        "backend/app/main.py",
+        "backend/app/config.py",
+        "backend/app/core/errors.py",
+        "backend/app/core/headers.py",
+        "backend/app/core/logging.py",
+        "backend/app/api/v1/system.py"
+      ],
+      "verification": "GET /api/v1/health and GET /api/v1/config return 200 with security headers",
+      "status": "pending"
+    },
+    {
+      "id": "T03",
+      "title": "CPCB NAQI calculator service and table-driven boundary tests",
+      "phase": 2,
+      "priority": "P0",
+      "depends_on": ["T02"],
+      "owner_model": "flash",
+      "deliverables": [
+        "backend/app/services/naqi.py",
+        "backend/tests/test_naqi.py"
+      ],
+      "verification": "pytest backend/tests/test_naqi.py passes all pollutant/category boundary and >=3 pollutant rules",
+      "status": "pending"
+    },
+    {
+      "id": "T04",
+      "title": "Open-Meteo AQ/Weather/Geocoding adapters, TTL cache, stale-while-error, /air-quality & /geocode",
+      "phase": 2,
+      "priority": "P0",
+      "depends_on": ["T03"],
+      "owner_model": "flash",
+      "deliverables": [
+        "backend/app/adapters/open_meteo.py",
+        "backend/app/services/air_quality.py",
+        "backend/app/api/v1/air_quality.py",
+        "backend/tests/test_air_quality.py"
+      ],
+      "verification": "pytest with respx mocks verifies 24h/8h averaging, 2dp coord rounding, cache hits, stale fallback",
+      "status": "pending"
+    },
+    {
+      "id": "T05",
+      "title": "Supabase project provisioning, SQL migration 0001_init.sql, and RLS verification",
+      "phase": 2,
+      "priority": "P0",
+      "depends_on": ["T01"],
+      "owner_model": "pro",
+      "deliverables": [
+        "supabase/migrations/0001_init.sql"
+      ],
+      "verification": "Provisioned airwise-ai (poccdzntztameinhefrd, ap-south-1), applied 0001_init.sql, verified all 4 tables with RLS enabled",
+      "status": "done"
+    },
+    {
+      "id": "T06",
+      "title": "Local JWKS JWT verification dependency and security tests",
+      "phase": 2,
+      "priority": "P0",
+      "depends_on": ["T02", "T05"],
+      "owner_model": "pro",
+      "deliverables": [
+        "backend/app/core/security.py",
+        "backend/tests/test_security.py"
+      ],
+      "verification": "pytest verifies ES256/RS256 JWKS validation and rejects HS256, none, expired, bad aud/iss",
+      "status": "pending"
+    },
+    {
+      "id": "T07",
+      "title": "SQLAlchemy models, scoped repositories, /me/profile, /me/checklist, /me/saved, DELETE /me",
+      "phase": 2,
+      "priority": "P0",
+      "depends_on": ["T05", "T06"],
+      "owner_model": "flash",
+      "deliverables": [
+        "backend/app/db/models.py",
+        "backend/app/db/session.py",
+        "backend/app/db/repositories.py",
+        "backend/app/adapters/supabase_admin.py",
+        "backend/app/api/v1/account.py",
+        "backend/tests/test_account_routes.py"
+      ],
+      "verification": "pytest verifies user A vs B isolation (404), health consent constraint, and account cascade delete",
+      "status": "pending"
+    },
+    {
+      "id": "T08",
+      "title": "Curated source-cited knowledge base recommendations.json",
+      "phase": 2,
+      "priority": "P0",
+      "depends_on": ["T02"],
+      "owner_model": "flash_lite",
+      "deliverables": [
+        "backend/app/knowledge/recommendations.json"
+      ],
+      "verification": "JSON schema test validates ~35 entries with valid categories, source_ids in RESEARCH_SOURCES.md",
+      "status": "pending"
+    },
+    {
+      "id": "T09",
+      "title": "Deterministic rules engine and GET /recommendations endpoint",
+      "phase": 2,
+      "priority": "P0",
+      "depends_on": ["T04", "T08"],
+      "owner_model": "flash",
+      "deliverables": [
+        "backend/app/services/recommendations.py",
+        "backend/app/api/v1/guidance.py",
+        "backend/tests/test_guidance.py"
+      ],
+      "verification": "pytest verifies guest vs personalized routines across Good and Severe NAQI",
+      "status": "pending"
+    },
+    {
+      "id": "T10",
+      "title": "Explainable exposure vs emissions impact service and POST /impact/estimate",
+      "phase": 2,
+      "priority": "P0",
+      "depends_on": ["T04", "T08"],
+      "owner_model": "flash",
+      "deliverables": [
+        "backend/app/services/impact.py",
+        "backend/tests/test_impact.py"
+      ],
+      "verification": "pytest verifies exposure dose math, CO2 mode comparison, assumptions, and separation labels",
+      "status": "pending"
+    },
+    {
+      "id": "T11",
+      "title": "Gemini google-genai adapter, grounded POST /assistant/chat, circuit breaker, rules fallback, daily quota, contract test",
+      "phase": 2,
+      "priority": "P0",
+      "depends_on": ["T09", "T06"],
+      "owner_model": "pro",
+      "deliverables": [
+        "backend/app/adapters/gemini.py",
+        "backend/app/services/assistant.py",
+        "backend/app/core/rate_limit.py",
+        "backend/tests/test_assistant.py",
+        "backend/tests/test_contract.py"
+      ],
+      "verification": "pytest verifies structured JSON grounding, fallback on timeout/429/invalid JSON, >=85% total coverage, OpenAPI parity",
+      "status": "pending"
+    },
+    {
+      "id": "T12",
+      "title": "Frontend Vite/React/TS/Tailwind v4/shadcn scaffold, design tokens, self-hosted fonts, layout & a11y shell",
+      "phase": 2,
+      "priority": "P0",
+      "depends_on": ["T01"],
+      "owner_model": "flash",
+      "deliverables": [
+        "frontend/src/app/App.tsx",
+        "frontend/src/app/Layout.tsx",
+        "frontend/src/lib/api.ts",
+        "frontend/src/index.css"
+      ],
+      "verification": "pnpm lint, pnpm typecheck, pnpm build succeed; skip link and responsive nav present",
+      "status": "pending"
+    },
+    {
+      "id": "T13",
+      "title": "Supabase auth UI (login, signup, reset password, onboarding consent & city selection)",
+      "phase": 2,
+      "priority": "P0",
+      "depends_on": ["T12", "T06"],
+      "owner_model": "flash",
+      "deliverables": [
+        "frontend/src/lib/supabase.ts",
+        "frontend/src/features/auth/",
+        "frontend/src/routes/Onboarding.tsx"
+      ],
+      "verification": "Auth flow works with runtime /api/v1/config and handles email confirmation / errors",
+      "status": "pending"
+    },
+    {
+      "id": "T14",
+      "title": "Today dashboard (Air Card, pollutant bars, 24h SVG sparkline, weather context, modelled/stale badges)",
+      "phase": 2,
+      "priority": "P0",
+      "depends_on": ["T12", "T04"],
+      "owner_model": "flash",
+      "deliverables": [
+        "frontend/src/components/aqi/AirCard.tsx",
+        "frontend/src/components/aqi/PollutantBars.tsx",
+        "frontend/src/components/aqi/ForecastSparkline.tsx",
+        "frontend/src/routes/Today.tsx"
+      ],
+      "verification": "Renders NAQI with non-color icon/text redundancy, timestamps, and CAMS attribution",
+      "status": "pending"
+    },
+    {
+      "id": "T15",
+      "title": "Plan screen (time-blocked routine, personal action checklist, Home Air indoor tab)",
+      "phase": 2,
+      "priority": "P0",
+      "depends_on": ["T14", "T07", "T09"],
+      "owner_model": "flash",
+      "deliverables": [
+        "frontend/src/routes/Plan.tsx",
+        "frontend/src/features/plan/"
+      ],
+      "verification": "Users can add/toggle/delete checklist items and save indoor/routine recommendations",
+      "status": "pending"
+    },
+    {
+      "id": "T16",
+      "title": "Ask screen (grounded GenAI assistant, suggested prompts, Gemini/Rules badge, medical disclaimer)",
+      "phase": 2,
+      "priority": "P0",
+      "depends_on": ["T14", "T11"],
+      "owner_model": "flash",
+      "deliverables": [
+        "frontend/src/routes/Ask.tsx",
+        "frontend/src/features/assistant/"
+      ],
+      "verification": "Displays structured citations, source badge, fallback banner, and plain-text rendering",
+      "status": "pending"
+    },
+    {
+      "id": "T17",
+      "title": "Impact screen (separated Personal Exposure vs Avoided Emissions panels + assumptions disclosure)",
+      "phase": 2,
+      "priority": "P0",
+      "depends_on": ["T14", "T10"],
+      "owner_model": "flash",
+      "deliverables": [
+        "frontend/src/routes/Impact.tsx",
+        "frontend/src/features/impact/"
+      ],
+      "verification": "Side-by-side scenario comparison clearly distinguishes inhaled dose from CO2 emissions",
+      "status": "pending"
+    },
+    {
+      "id": "T18",
+      "title": "Profile & Account management screen (edit profile, saved items, logout, delete account dialog)",
+      "phase": 2,
+      "priority": "P0",
+      "depends_on": ["T13", "T07"],
+      "owner_model": "flash",
+      "deliverables": [
+        "frontend/src/routes/Profile.tsx",
+        "frontend/src/features/profile/"
+      ],
+      "verification": "Profile edits persist; DELETE /api/v1/me signs out and clears user data",
+      "status": "pending"
+    },
+    {
+      "id": "T19",
+      "title": "Frontend unit/a11y tests (Vitest + MSW + vitest-axe) and Playwright E2E + axe audit",
+      "phase": 2,
+      "priority": "P0",
+      "depends_on": ["T14", "T15", "T16", "T17", "T18"],
+      "owner_model": "flash",
+      "deliverables": [
+        "frontend/src/**/*.test.tsx",
+        "frontend/e2e/"
+      ],
+      "verification": "pnpm test and Playwright + @axe-core/playwright pass with 0 critical/serious a11y violations",
+      "status": "pending"
+    },
+    {
+      "id": "T20",
+      "title": "Multi-stage Dockerfile, FastAPI SPA serving, and Hugging Face Spaces deployment",
+      "phase": 2,
+      "priority": "P0",
+      "depends_on": ["T19"],
+      "owner_model": "pro",
+      "deliverables": [
+        "Dockerfile"
+      ],
+      "verification": "Local docker run on port 7860 passes smoke tests; live HF Space URL responds 200 on /api/v1/health and SPA routes",
+      "status": "pending"
+    },
+    {
+      "id": "T21",
+      "title": "README, demo video script, and GitHub repo size verification (<10 MB)",
+      "phase": 2,
+      "priority": "P0",
+      "depends_on": ["T20"],
+      "owner_model": "flash_lite",
+      "deliverables": [
+        "README.md",
+        "docs/DEMO_SCRIPT.md"
+      ],
+      "verification": "git count-objects -vH and GitHub repo size verified well under 10 MB",
+      "status": "pending"
+    },
+    {
+      "id": "T22",
+      "title": "Final end-to-end QA, CI green check, and Challenge 06 submission readiness",
+      "phase": 2,
+      "priority": "P0",
+      "depends_on": ["T21"],
+      "owner_model": "pro",
+      "deliverables": [],
+      "verification": "All CI jobs green, Lighthouse Accessibility >= 95, live deployed app & unlisted video verified",
+      "status": "pending"
+    },
+    {
+      "id": "T23",
+      "title": "Optional: Nearest ground-station comparison via OpenAQ v3 / data.gov.in",
+      "phase": 2,
+      "priority": "P2",
+      "depends_on": ["T04", "T14"],
+      "owner_model": "flash",
+      "deliverables": [],
+      "verification": "Shows nearest station reading alongside CAMS estimate if key configured",
+      "status": "pending"
+    },
+    {
+      "id": "T24",
+      "title": "Optional: Hindi (hi-IN) localization & PWA offline shell",
+      "phase": 2,
+      "priority": "P2",
+      "depends_on": ["T19"],
+      "owner_model": "flash",
+      "deliverables": [],
+      "verification": "Language toggle switches UI labels cleanly; offline shell caches last Today view",
+      "status": "pending"
+    }
+  ]
+}
