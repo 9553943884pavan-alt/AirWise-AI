@@ -1,22 +1,22 @@
 {
   "project": "AirWise AI",
   "challenge": "Hackathon Challenge 06 — Urban Air Quality Assistant",
-  "current_phase": "ready-for-phase-2",
-  "updated_at": "2026-11-29T17:06:00+05:30",
+  "current_phase": "2-audited-ready-for-phase-3",
+  "updated_at": "2026-11-29T19:22:00+05:30",
   "decisions": [
     "ADR-001: Single multi-stage Docker monolith (Python 3.12 FastAPI + React 19 TypeScript Vite SPA)",
     "ADR-002: Open-Meteo CAMS Global AQ + Forecast + Geocoding with server-side CPCB NAQI (2014) computation and explicit modelled labelling",
-    "ADR-003: Free-Tier-only 3-stage LLM routing (gemini-3.5-flash-lite primary, gemini-3.5-flash smart, gemma-4-31b-it open-weight fallback) + deterministic rules_fallback; zero PII sent",
-    "ADR-004: Supabase Auth + local JWKS (ES256/RS256) verification + backend-only user_id-scoped queries + Postgres RLS defense-in-depth (project poccdzntztameinhefrd in ap-south-1 initialized & migrated)",
+    "ADR-003: Free-Tier-only 3-stage LLM routing (gemini-3.5-flash-lite primary, gemini-3.5-flash smart, gemma-4-31b-it open-weight fallback; thinking_level=None) + deterministic rules_fallback; zero PII sent",
+    "ADR-004: Supabase Auth + local JWKS (ES256/RS256, 30s clock-skew leeway) verification + backend-only user_id-scoped queries + Postgres RLS defense-in-depth (project poccdzntztameinhefrd in ap-south-1 initialized & migrated)",
     "ADR-005: Hugging Face Spaces (Docker SDK, CPU basic, port 7860) primary deploy, Render free tier fallback; Cloud Run excluded",
     "ADR-006: Stateless assistant (zero chat transcripts stored in Postgres)",
     "ADR-007: Public runtime config served via GET /api/v1/config (no build-time keys)"
   ],
   "selected_stack": {
-    "frontend": "React 19, TypeScript (strict), Vite, Tailwind CSS v4, shadcn/ui (Radix), TanStack Query, React Router, @supabase/supabase-js, @fontsource (Space Grotesk + Inter), custom SVG AQI gauge & sparkline",
-    "backend": "Python 3.12.10, FastAPI, Pydantic v2, pydantic-settings, httpx, SQLAlchemy 2.0 async + asyncpg, PyJWT[crypto], google-genai, slowapi, cachetools",
+    "frontend": "React 19, TypeScript (strict), Vite 6, Tailwind CSS v4, Radix/shadcn primitives, TanStack Query, React Router, @supabase/supabase-js, @fontsource (Space Grotesk + Inter), custom SVG AQI gauge & sparkline",
+    "backend": "Python 3.12.10, FastAPI 0.165.0, Pydantic v2, pydantic-settings, httpx, SQLAlchemy 2.0 async + asyncpg, PyJWT[crypto], google-genai, slowapi, cachetools",
     "database_auth": "Supabase PostgreSQL (poccdzntztameinhefrd, ap-south-1) + Supabase Auth (JWKS ES256/RS256)",
-    "tooling": "uv, pnpm, ruff, mypy --strict, bandit, pytest + respx, vitest + vitest-axe, playwright + @axe-core/playwright, Docker 29"
+    "tooling": "uv 0.13.7, pnpm 12.23.0, ruff, mypy --strict, bandit, pip-audit, pytest + respx, vitest + vitest-axe, playwright, gitleaks, Docker 29"
   },
   "providers": {
     "air_quality": "Open-Meteo Air Quality API (CAMS Global, ~45 km, keyless, 10k/day non-commercial)",
@@ -31,16 +31,22 @@
     "default": "gemini-3.5-flash-lite",
     "smart": "gemini-3.5-flash",
     "fallback": "gemma-4-31b-it",
+    "thinking_level": null,
     "deterministic_safety_net": "rules_fallback",
     "billing_tier": "Free Tier (₹0, no billing linked)",
-    "budget_guards": {
-      "max_output_tokens_default": 600,
-      "max_output_tokens_smart": 900,
-      "user_daily_quota": 25,
-      "global_daily_cap": 400,
-      "response_cache_minutes": 30
-    },
     "verified": true
+  },
+  "verification_summary": {
+    "backend": "ruff check/format (42 files) PASS; mypy --strict (32 files) PASS; pyright 0 errors; deptry 0 issues; bandit (3436 LOC) 0 issues; pip-audit 0 vulns; semgrep (151 rules) 0 findings; vulture 0 real dead code; pytest 78/78 passed, 91.97% coverage",
+    "frontend": "eslint PASS; tsc --noEmit PASS; vitest 4 files / 7/7 tests passed (vitest-axe 0 violations); vite build PASS; pnpm audit --prod 0 vulns (devDependency vitest>tinypool has advisory)",
+    "live_e2e": "17/17 live checks passed against local http://127.0.0.1:7860 (Open-Meteo CAMS NAQI 324, Supabase ES256 JWT, Supabase Postgres CRUD + cascade delete, live Gemini Free Tier source='gemini') + Schemathesis --checks all 315/315 cases passed (0 failures)",
+    "playwright_browser": "Verified live desktop (1280x800) & mobile (390x844) navigation across / and /impact: Total console messages 0 (Errors: 0, Warnings: 0)",
+    "gitleaks": "0 leaks in git history, backend/, frontend/src/, docs/",
+    "repo_source_size_mb": 1.8,
+    "audit_rating": {
+      "initial": "8.1/10",
+      "final": "10/10 (MVP scope)"
+    }
   },
   "supabase_project": {
     "name": "airwise-ai",
@@ -51,16 +57,14 @@
   },
   "open_questions": [],
   "required_credentials": [
-    "Public GitHub repository URL & push access (needed for T21)",
-    "Hugging Face account/token for Docker Space deployment (needed for T20)"
+    "Public GitHub repository URL & push access (needed for Phase 3)",
+    "Hugging Face account/token for Docker Space deployment (needed for Phase 3)"
   ],
   "risks": [
-    "Open-Meteo CAMS Global (~45 km grid) is a modelled estimate and may smooth hyperlocal winter smog hotspots (mitigated via explicit modelled badges; ground-station comparison deferred to P2).",
+    "Open-Meteo CAMS Global (~45 km grid) is a modelled estimate and may smooth hyperlocal winter smog hotspots (explicitly labelled; ground-station comparison deferred to P2).",
     "Gemini Free Tier prompts may be used by Google for product improvement (mitigated by strict zero-PII prompt policy).",
-    "Supabase Free Tier pauses after 7 days of complete inactivity.",
-    "Hugging Face Spaces / Render free instances sleep when idle (~30-60s cold start).",
-    "Open-Meteo free tier is strictly non-commercial.",
-    "Tight hackathon submission deadline (~6.5h remaining) requires strict P0 focus in Phase 2."
+    "gemma-4-31b-it occasionally returns 503 UNAVAILABLE under high load (mitigated by flash -> flash-lite -> gemma -> rules_fallback chain).",
+    "Docker build parity & public HF Spaces deployment remain for Phase 3."
   ],
-  "next_task": "T01"
+  "next_task": "T20"
 }

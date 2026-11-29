@@ -20,6 +20,7 @@ coverage/
 htmlcov/
 .coverage
 .pytest_cache/
+.schemathesis/
 playwright-report/
 test-results/
 

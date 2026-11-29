@@ -1,0 +1,77 @@
+[project]
+name = "airwise-ai-backend"
+version = "1.0.0"
+description = "AirWise AI — Urban Air Quality Assistant FastAPI Backend"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi[standard]>=0.115.0",
+    "pydantic>=2.9",
+    "pydantic-settings>=2.6.0",
+    "httpx>=0.28.0",
+    "sqlalchemy[asyncio]>=2.0.36",
+    "asyncpg>=0.30.0",
+    "PyJWT[crypto]>=2.10.0",
+    "google-genai>=1.0.0",
+    "slowapi>=0.1.9",
+    "cachetools>=5.5.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.24.0",
+    "pytest-cov>=6.0.0",
+    "respx>=0.22.0",
+    "aiosqlite>=0.20.0",
+    "ruff>=0.8.0",
+    "mypy>=1.13.0",
+    "bandit>=1.8.0",
+    "pip-audit>=2.7.0",
+    "pyyaml>=6.0.2",
+    "types-cachetools>=5.5.0.20240820",
+    "types-PyYAML>=6.0.12.20240917",
+]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+warn_return_any = true
+warn_unused_configs = true
+
+[tool.pydantic-mypy]
+init_forbid_extra = true
+init_typed = true
+warn_required_dynamic_aliases = true
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "ASYNC", "S"]
+ignore = ["S101"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106", "S107", "S311"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.bandit]
+exclude_dirs = ["tests", ".venv"]
+
+[tool.fastapi]
+entrypoint = "app.main:app"
+
+[tool.deptry]
+exclude = ["tests", ".venv"]
+ignore = ["DEP002"]
+
+[tool.deptry.package_module_name_map]
+PyJWT = "jwt"
+google-genai = "google"
+fastapi = ["fastapi", "starlette"]
